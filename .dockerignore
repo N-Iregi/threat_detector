@@ -1,0 +1,11 @@
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+**/__pycache__
+**/*.pyc
+**/test_*.py
+README.md
+docker-compose.yml
+haproxy
