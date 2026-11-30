@@ -8,7 +8,28 @@ their arguments, query ThreatFox and return plain Python data.
 """
 
 from api_client_details import ThreatFoxError, threatfox_request
-from regex_validation import hash_validity, valid_domain, valid_ip, valid_url
+from regex_validation import (
+    hash_validity, valid_domain, valid_ip, valid_ip_port, valid_url,
+)
+
+# What users may type for ioc_type -> what ThreatFox expects when submitting.
+SUBMIT_IOC_TYPES = {
+    "domain": "domain",
+    "url": "url",
+    "ip:port": "ip:port",
+    "md5": "md5_hash",
+    "md5_hash": "md5_hash",
+    "sha256": "sha256_hash",
+    "sha256_hash": "sha256_hash",
+}
+
+SUBMIT_VALIDATORS = {
+    "domain": valid_domain,
+    "url": valid_url,
+    "ip:port": valid_ip_port,
+    "md5_hash": lambda value: hash_validity(value, "md5"),
+    "sha256_hash": lambda value: hash_validity(value, "sha256"),
+}
 
 
 def _query(query_params):
@@ -38,8 +59,10 @@ def fetch_ioc_by_id(ioc_id):
 
 
 def fetch_ioc_by_keyword(keyword, exact_match=False):
-    if not (valid_ip(keyword) or valid_domain(keyword)):
-        raise ValueError("Keyword must be a valid IP address or domain.")
+    if not (valid_ip(keyword) or valid_ip_port(keyword) or valid_domain(keyword)):
+        raise ValueError(
+            "Keyword must be a valid IP address, ip:port or domain."
+        )
     return _query({
         "query": "search_ioc",
         "search_term": keyword,
@@ -48,8 +71,10 @@ def fetch_ioc_by_keyword(keyword, exact_match=False):
 
 
 def fetch_iocs_by_hash(file_hash):
-    if not hash_validity(file_hash):
-        raise ValueError("Invalid file hash format.")
+    if not (hash_validity(file_hash, "md5") or hash_validity(file_hash, "sha256")):
+        raise ValueError(
+            "Enter a valid MD5 or SHA256 hash (ThreatFox searches those two)."
+        )
     return _query({"query": "search_hash", "hash": file_hash})
 
 
@@ -71,18 +96,22 @@ def submit_new_ioc(ioc_type, iocs, threat_type, malware, confidence, comment="")
     if not isinstance(confidence, int) or not (0 <= confidence <= 100):
         raise ValueError("Confidence must be an integer between 0 and 100.")
 
-    if ioc_type == "domain" and not valid_domain(iocs):
-        raise ValueError("Invalid domain format.")
-    if ioc_type == "ip" and not valid_ip(iocs):
-        raise ValueError("Invalid IP format.")
-    if ioc_type == "url" and not valid_url(iocs):
-        raise ValueError("Invalid URL format.")
-    if ioc_type in ("md5", "sha1", "sha256") and not hash_validity(iocs):
-        raise ValueError("Invalid file hash format.")
+    threatfox_type = SUBMIT_IOC_TYPES.get(ioc_type.lower())
+    if threatfox_type is None:
+        raise ValueError(
+            "IOC type must be one of: {}. IP addresses need a port, "
+            "e.g. 203.0.113.5:443.".format(
+                ", ".join(sorted(set(SUBMIT_IOC_TYPES.values())))
+            )
+        )
+    if not SUBMIT_VALIDATORS[threatfox_type](iocs):
+        raise ValueError(
+            "'{}' is not a valid {}.".format(iocs, threatfox_type)
+        )
 
     return _query({
         "query": "submit_ioc",
-        "ioc_type": ioc_type,
+        "ioc_type": threatfox_type,
         "iocs": [iocs],
         "threat_type": threat_type,
         "malware": malware,
