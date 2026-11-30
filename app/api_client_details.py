@@ -41,16 +41,3 @@ def threatfox_request(query_params):
         raise ThreatFoxError("HTTP error from ThreatFox: {}".format(err)) from err
     except (requests.exceptions.RequestException, ValueError) as err:
         raise ThreatFoxError("Bad response from ThreatFox: {}".format(err)) from err
-
-
-def threatfox_post(query_params):
-    """Legacy wrapper: prints the error and returns None.
-
-    Kept so the CLI modules you have not converted yet keep working.
-    Delete it once every module uses core.py.
-    """
-    try:
-        return threatfox_request(query_params)
-    except ThreatFoxError as err:
-        print("🌍 {}\n".format(err))
-        return None
