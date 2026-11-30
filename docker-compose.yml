@@ -4,7 +4,6 @@
 #   curl http://localhost:8080/
 
 x-app: &app
-  build: .
   image: threat_detector:local
   env_file: .env
   restart: unless-stopped
@@ -16,6 +15,7 @@ x-app: &app
 services:
   web01:
     <<: *app
+    build: .
     hostname: web01
 
   web02:
