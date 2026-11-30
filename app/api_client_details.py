@@ -1,48 +1,56 @@
-# This module covers authentication and HTTP error handling
+"""ThreatFox API client: authentication, timeouts and error handling."""
 
 import os
-import requests
 
-# package to use to load api key from .env file
+import requests
 from dotenv import load_dotenv
 
-# get variable containing api key from .env file
 load_dotenv()
 
-# save api key variable from .env in new variable
-api_key = os.getenv("THREATFOX_API_KEY")
+BASE_URL = "https://threatfox-api.abuse.ch/api/v1/"
+TIMEOUT_SECONDS = 15
 
-base_url = "https://threatfox-api.abuse.ch/api/v1/"
+
+class ThreatFoxError(Exception):
+    """Raised when ThreatFox cannot be reached or rejects a query."""
+
+
+def threatfox_request(query_params):
+    """Send query_params to ThreatFox and return the parsed JSON dict.
+
+    Raises ThreatFoxError on any transport, HTTP or parsing failure, so the
+    caller (CLI or HTTP server) decides how to present the problem.
+    """
+    api_key = os.getenv("THREATFOX_API_KEY")
+    if not api_key:
+        raise ThreatFoxError("THREATFOX_API_KEY is not set (check your .env).")
+
+    headers = {"Content-Type": "application/json", "Auth-Key": api_key}
+
+    try:
+        response = requests.post(
+            BASE_URL, json=query_params, headers=headers, timeout=TIMEOUT_SECONDS
+        )
+        response.raise_for_status()
+        return response.json()
+    except requests.exceptions.Timeout as err:
+        raise ThreatFoxError("The request to ThreatFox timed out.") from err
+    except requests.exceptions.ConnectionError as err:
+        raise ThreatFoxError("Could not connect to ThreatFox.") from err
+    except requests.exceptions.HTTPError as err:
+        raise ThreatFoxError("HTTP error from ThreatFox: {}".format(err)) from err
+    except (requests.exceptions.RequestException, ValueError) as err:
+        raise ThreatFoxError("Bad response from ThreatFox: {}".format(err)) from err
+
 
 def threatfox_post(query_params):
-    """Define a base function that uses query_params(a dictionary) to use with various threatfox API endpoints"""
+    """Legacy wrapper: prints the error and returns None.
 
-    # add headers since we are sending the request payload as JSON
-    headers = {"Content-Type": "application/json"}
-
-    if api_key:
-        headers["Auth-Key"] = api_key
-    else:
-        print("🔑 API KEY ERROR: you have not provided your api key for authentication")
-        return None
-
-    # get response from api and save in variable response
+    Kept so the CLI modules you have not converted yet keep working.
+    Delete it once every module uses core.py.
+    """
     try:
-        response = requests.post(base_url, json=query_params, headers=headers)
-
-        response.raise_for_status()
-
-        json_data = response.json()
-
-        # return response from API in a json format for parsing
-        return json_data
-
-    except requests.exceptions.Timeout:
-        print("⏱ TIMEOUT ERROR: The request timed out")
-    except requests.exceptions.ConnectionError:
-        print("🔌 CONNECTION ERROR: Failed to connect to the server.\n")
-    except requests.exceptions.HTTPError as err:
-        print(f"🌍 HTTP ERROR: {err}\n")
-    except requests.exceptions.RequestException as err:
-        print(f"📤 REQUEST ERROR: {err}\n")
-    return None
+        return threatfox_request(query_params)
+    except ThreatFoxError as err:
+        print("🌍 {}\n".format(err))
+        return None
