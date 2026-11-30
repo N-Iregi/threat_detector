@@ -1,70 +1,46 @@
-from api_client_details import threatfox_post
-from regex_validation import valid_domain, valid_ip, valid_url, hash_validity
+"""CLI: submit a new IOC to ThreatFox."""
+
+import core
+from cli_common import run
+
 
 def submit_ioc():
-    print("** Submit an IOC to Threatfox **")
+    print("\n** Submit an IOC to Threatfox **")
     print("** Help us lead the charge in threat intelligence and incident response 🛡 ⚔  **")
 
-    ioc_type = input("IOC type (e.g., url, domain): ").strip()
-    threat_type = input("Threat type (e.g., payload_delivery, botnet_cc): ").strip()
-    malware = input("Enter Malpedia malware name(Reference 'Get malware list' option to look up supported malware families): ").strip()
+    ioc_type = input(
+        "IOC type (domain, url, ip:port, md5_hash, sha256_hash): ").strip()
+    threat_type = input(
+        "Threat type (e.g., payload_delivery, botnet_cc): ").strip()
+    malware = input(
+        "Malpedia malware name (use 'List malware families' to look it up): "
+    ).strip()
     confidence = input("Confidence level (0-100): ").strip()
-    iocs = input("Enter IOC you want to submit(e.g tooeviltoexist.com): ").strip()
-    comment = input("Comment on the IOC you want to submit(optional): ")
+    iocs = input("IOC you want to submit (e.g. tooeviltoexist.com): ").strip()
+    comment = input("Comment on the IOC (optional): ").strip()
 
-    missing = []
-    if not ioc_type:
-        missing.append("IOC Type")
-    if not iocs:
-        missing.append("iocs")
-    if not threat_type:
-        missing.append("Threat Type")
-    if not malware:
-        missing.append("Malware family name")
-    if not confidence:
-        missing.append("Confidence Level")
-
+    required = (
+        ("IOC type", ioc_type), ("IOC", iocs), ("Threat type", threat_type),
+        ("Malware family name", malware), ("Confidence level", confidence),
+    )
+    missing = [label for label, value in required if not value]
     if missing:
-        print(f"\n[ERROR] The following fields are required: {', '.join(missing)}")
+        print("\n[ERROR] The following fields are required: {}\n".format(
+            ", ".join(missing)))
         return
 
     try:
         confidence = int(confidence)
-        if not (0 <= confidence <= 100):
-            raise ValueError
     except ValueError:
-        print("ERROR❗❗: Confidence must be an integer between 0 and 100.")
+        print("\nERROR❗❗: Confidence must be an integer between 0 and 100.\n")
         return
 
-    # Validate IOC based on its type
-    ioc_valid = False
-    if ioc_type == "domain":
-        ioc_valid = valid_domain(iocs)
-    elif ioc_type == "ip":
-        ioc_valid = valid_ip(iocs)
-    elif ioc_type == "url":
-        ioc_valid = valid_url(iocs)
-    elif ioc_type in ["md5", "sha1", "sha256"]:
-        ioc_valid = valid_hash(ioc_type, iocs)
-
-    if not ioc_valid:
-        print(f"❌ ERROR: The IOC value '{ioc}' is not valid for type '{ioc_type}'. Please check and try again.")
+    result = run(
+        core.submit_new_ioc, ioc_type, iocs, threat_type, malware,
+        confidence, comment,
+    )
+    if result is None:
+        print("😞 HMMM... Your submission failed. Please check the message above.")
         return
-
-
-    query_params = {
-        "query":            "submit_ioc",
-        "threat_type":      threat_type,
-        "ioc_type":         ioc_type,
-        "malware":          malware,
-		"iocs":             [iocs],
-        "confidence_level": confidence,
-        "comment":          comment,
-    }
-
-    submit_response = threatfox_post(query_params)
-
-    if submit_response:
-        print("\n🎉 HOORAY!! Your submission is successful! Thank you for contributing to a safer cyber space")
-    else:
-        print("\n😞 HMMM... Unfortunately your submission failed. Please try again later.")
+    print("\n🎉 HOORAY!! Your submission is successful! "
+          "Thank you for contributing to a safer cyber space")
