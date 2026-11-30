@@ -1,0 +1,36 @@
+# One command brings up two identical backends behind HAProxy:
+#   cp .env.example .env   # add your ThreatFox key
+#   docker compose up --build -d
+#   curl http://localhost:8080/
+
+x-app: &app
+  build: .
+  image: threat_detector:local
+  env_file: .env
+  restart: unless-stopped
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+
+services:
+  web01:
+    <<: *app
+    hostname: web01
+
+  web02:
+    <<: *app
+    hostname: web02
+
+  lb01:
+    image: haproxy:lts-alpine
+    ports:
+      - "${LB_PORT:-8080}:80"
+    volumes:
+      - ./haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    depends_on:
+      web01:
+        condition: service_healthy
+      web02:
+        condition: service_healthy
+    restart: unless-stopped
