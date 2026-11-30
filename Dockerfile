@@ -1,23 +1,27 @@
-# Use a lightweight official Python image
 FROM python:3.11-slim
 
-# Set working directory inside the container
+# Unbuffered output so print() and tracebacks show up in `docker logs`;
+# no .pyc files written into the image.
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PORT=8080
+
 WORKDIR /app
 
-# Copy the app directory contents into the container
-COPY app/ /app/
-
-# Copy the requirements file from the root directory
+# Install dependencies first so code changes don't reinstall them.
 COPY requirements.txt .
-
-# Install dependencies
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Expose the port your wrapper will run on
+COPY app/ .
+
+# Run as an unprivileged user.
+RUN useradd --system --no-create-home appuser
+USER appuser
+
 EXPOSE 8080
 
-# Set environment variable for port (optional)
-ENV PORT=8080
+# "/" answers without calling ThreatFox, so this checks the server only.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
+    CMD python -c "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:%s/' % os.environ.get('PORT', '8080'), timeout=3)" || exit 1
 
-# Start the app wrapper
 CMD ["python", "app_wrapper.py"]
